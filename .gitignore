@@ -1,0 +1,14 @@
+# Personal data created on your PC: never upload these
+data.json
+data.json.bak
+data*.json.tmp
+states.json
+product-links.json
+lumalink*.log
+backups/
+songs/
+
+# Local undo copies
+index.backup-*.html
+server.backup-*.js
+revert-*.bat
