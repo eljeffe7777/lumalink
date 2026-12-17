@@ -843,9 +843,18 @@ const fireStep = (sc, st) => (st.dev ? [st.dev] : devsOf(sc)).forEach(dev => fir
 
 const schedTimers = {}; // pending steps per schedule, so they can be cancelled when it is turned off
 const timersOf = id => schedTimers[id] || (schedTimers[id] = []);
+/* The schedule as it is saved right now (it may have been edited since a run began). */
+const liveSched = sc => cfg.schedules.find(x => x.id === sc.id) || sc;
 function runSteps(sc, idx) {
   const list = timersOf(sc.id);
-  idx.forEach((si, k) => list.push(setTimeout(() => fireStep(sc, sc.steps[si]), k * (sc.gap || 0) * 1000)));
+  idx.forEach((si, k) =>
+    list.push(
+      setTimeout(() => {
+        const cur = liveSched(sc);
+        if (cur.steps && cur.steps[si]) fireStep(cur, cur.steps[si]);
+      }, k * (sc.gap || 0) * 1000)
+    )
+  );
 }
 /* Used when a schedule is turned off or deleted: nothing of it may keep running. */
 function cancelSchedule(sc, why) {
@@ -885,16 +894,18 @@ function runSchedule(sc, start) {
 /* Cycle through the steps again and again until the schedule's end time. */
 function repeatSteps(sc, start) {
   const r = runOf(sc.id),
-    endAt = r.offAt,
     id = (r.loopId = Date.now() + Math.random());
-  const gap = Math.max(6, sc.gap || 0) * 1000; // never faster than Govee's per-light limit allows
   let i = start || 0;
   const step = () => {
     const cur = runs[sc.id],
       owner = cfg.schedules.find(x => x.id === sc.id);
-    if (!cur || cur.loopId !== id || !owner || !owner.on) return; // stopped, turned off, edited or restarted
-    if (endAt && Date.now() >= endAt - 500) return; // end time reached: the lights-off step takes over
-    fireStep(sc, sc.steps[i++ % sc.steps.length]);
+    if (!cur || cur.loopId !== id || !owner || !owner.on) return; // stopped, turned off or restarted
+    if (cur.offAt && Date.now() >= cur.offAt - 500) return; // end time reached: the lights-off step takes over
+    if (!owner.repeat || !owner.steps || !owner.steps.length) return; // repeating was turned off: stay on this step
+    // the saved schedule, so an edit made while this runs is used from the next step on, in order
+    fireStep(owner, owner.steps[i++ % owner.steps.length]);
+    cur.i = i;
+    const gap = Math.max(6, owner.gap || 0) * 1000; // never faster than Govee's per-light limit allows
     timersOf(sc.id).push(setTimeout(step, gap));
   };
   log(`Repeating the steps of "${sc.name}" until ${sc.end}`);
@@ -1404,11 +1415,61 @@ function saveSchedules(list) {
     }
   });
   log(`Schedules saved (${list.length} total, ${list.filter(s => s.on).length} on)`);
-  // an edited schedule starts fresh
+  // An edited schedule starts fresh, unless it is running right now: then it carries on with the edit.
   list.forEach(s => {
-    if (was[s.id] !== JSON.stringify(s)) delete runs[s.id];
+    if (was[s.id] === JSON.stringify(s)) return;
+    const old = before.find(o => o.id === s.id);
+    if (old && runs[s.id] && keepRunning(old, s)) return;
+    delete runs[s.id];
   });
   logSchedules();
+}
+/* Is this schedule in the middle of a run that an edit should not interrupt? */
+function isRunning(sc) {
+  const r = runs[sc.id];
+  if (!r || r.stopped) return false;
+  if (sc.mode === 'show') return !!(showRun && showRun.by === sc.id);
+  if (sc.mode === 'every') return !!r.next;
+  return !!(r.loopId || (schedTimers[sc.id] || []).length);
+}
+/* Today's clock time hh:mm as a timestamp. */
+const atToday = hhmm => {
+  const n = new Date(),
+    e = mins(hhmm);
+  return new Date(n.getFullYear(), n.getMonth(), n.getDate(), Math.floor(e / 60), e % 60, 0).getTime();
+};
+/* Keep a running schedule going after it was edited. The lights stay on the step they are on; the next step
+   (and every one after it, in order) comes from the edited list. Returns false when the edit means it should
+   start fresh instead: it was not running, it changed kind, or it no longer runs today. */
+function keepRunning(old, s) {
+  if (!isRunning(old) || !s.on || old.mode !== s.mode) return false;
+  const n = new Date(),
+    ymd = today();
+  if (!s.days.includes(n.getDay()) || (s.dFrom && ymd < s.dFrom) || (s.dTo && ymd > s.dTo)) return false;
+  if (s.mode !== 'show' && (!s.steps || !s.steps.length)) return false;
+  const r = runs[s.id];
+  // lights taken out of a schedule that powers its lights off at the end are switched off now
+  if (s.mode !== 'show' && endAct(s) === 'off') {
+    const keep = new Set(devsOf(s).concat((s.steps || []).map(x => x.dev).filter(Boolean)));
+    devsOf(old)
+      .filter(d => d && !keep.has(d))
+      .forEach(d => powerOff(d, s.id));
+  }
+  if (s.mode === 'every') {
+    if (s.every !== old.every) r.next = (r.last || Date.now()) + s.every * 60000;
+    r.i = (r.i || 0) % s.steps.length;
+  } else if (s.end !== old.end) {
+    // a new end time: today's, or the end of now if that time has already passed this evening
+    const key = s.mode === 'show' ? 'stopAt' : 'offAt';
+    if (!s.end) r[key] = 0;
+    else {
+      const sameDay = mins(s.end) > mins(s.time),
+        t = sameDay ? atToday(s.end) : nextAt(s.end);
+      r[key] = Math.max(t, Date.now() + 1000);
+    }
+  }
+  log(`Schedule edited while running, carrying on with the changes: ${s.name}`);
+  return true;
 }
 function saveConfig(b) {
   if (typeof b.key === 'string' && b.key.trim()) {

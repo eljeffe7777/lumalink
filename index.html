@@ -2743,16 +2743,34 @@ async function lvCheck() {
   await lvLoad();
   if (devices.length) renderDevs();
 }
+/* Asking Govee for every light's state costs one cloud call per light. Only do it every 5 minutes, and only
+   while someone is using the page: after 15 minutes with no click, tap, key or scroll the checks pause, and
+   they resume (with a fresh check if the tiles are stale) the moment someone comes back. Changes LumaLink
+   makes itself still show up while paused, because those come from the PC, not from Govee. */
+const LV_EVERY = 5 * 60000,
+  LV_IDLE = 15 * 60000;
+let lvActiveAt = Date.now();
+const lvStale = () => Date.now() - Math.max(lvCheckedAt, (LV && LV.statesAt) || 0) > LV_EVERY;
+function lvActive() {
+  const wasIdle = Date.now() - lvActiveAt > LV_IDLE;
+  lvActiveAt = Date.now();
+  if (wasIdle && lvTimer && !document.hidden && lvStale()) lvCheck();
+}
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, lvActive, { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) lvActive();
+});
 function lvWatch(on) {
   clearInterval(lvTimer);
   lvTimer = null;
   if (on) {
+    lvActiveAt = Date.now();
     lvLoad();
     lvCheck();
     lvTimer = setInterval(() => {
       if (document.hidden) return;
       lvLoad();
-      if (Date.now() - lvCheckedAt > 300000) lvCheck();
+      if (Date.now() - lvActiveAt < LV_IDLE && lvStale()) lvCheck();
     }, 3000);
   }
 }

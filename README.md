@@ -19,7 +19,7 @@ LumaLink is a small web app that controls your **Govee lights** from any browser
 3. Right-click the zip and choose **Extract All…**. Extract it to a folder of its own, for example `C:\LumaLink`.
 4. Follow **Setup** below.
 
-You can also press **Code > Download ZIP** on the main page, which gives you the same files plus this repository's older zips.
+You can also press **Code > Download ZIP** on the main page, which gives you the same files.
 
 ## Updating from an earlier version
 
@@ -76,7 +76,7 @@ To start with Windows, double-click **install-autostart.bat** (right-click and *
 
 Every light tile is a **live view** of that light. Under its name you see whether it is **on or off**, what it is doing (a **color**, a **white temperature**, a **scene** or DIY scene by name, or music mode), its **brightness**, and any **show or schedule using it**. The color square on the card follows the light, with a rainbow square for scenes and music mode. Group cards show how many of their lights are on.
 
-The cards update by themselves every few seconds. They follow everything LumaLink sends (including schedules and shows), and LumaLink reads each light from Govee when you open the Lights page and every couple of minutes after that, so no button is needed. That check uses one Govee call per light. What the lights were doing is remembered in `states.json` so it survives a restart.
+The cards update by themselves every few seconds. They follow everything LumaLink sends (including schedules and shows), and LumaLink reads each light from Govee when you open the Lights page and every 5 minutes after that, so no button is needed. That check uses one Govee call per light, so it pauses after 15 minutes with no click, tap or key press and starts again as soon as someone uses the page. A page left open overnight makes no Govee calls. What the lights were doing is remembered in `states.json` so it survives a restart.
 
 Select a light to see only the controls it supports.
 
@@ -151,7 +151,7 @@ Schedules run on the PC even when the browser is closed.
 3. **Days and dates:** pick the days of the week and optional *Active from / Until* dates (the same date in both makes it one-time).
 4. **Steps:** add **Color**, **Scene**, **Brightness** or **Power** steps and reorder them.
 
-Press **Save schedule** to save and go back to the list. If you click another schedule while you have unsaved changes, LumaLink asks whether to save or discard. The schedule you are editing is highlighted and named at the top of the builder. Each card has an **On/Off** switch and **Run now**, **Stop** (stops it and powers its lights off), **Edit** and the trash icon to delete; on a phone these are behind the **⋯** button. **Run all now** starts every enabled schedule. You can **Export** and **Import** schedules.
+Press **Save schedule** to save and go back to the list. Editing a schedule while it is running does not interrupt it: each light stays on its current step, and the next step comes from the edited list. If you click another schedule while you have unsaved changes, LumaLink asks whether to save or discard. The schedule you are editing is highlighted and named at the top of the builder. Each card has an **On/Off** switch and **Run now**, **Stop** (stops it and powers its lights off), **Edit** and the trash icon to delete; on a phone these are behind the **⋯** button. **Run all now** starts every enabled schedule. You can **Export** and **Import** schedules.
 
 **Music shows.** Pick a saved show, set the **Start time** and days, optionally **Stop at** and **Repeat the show until then**, and save.
 
